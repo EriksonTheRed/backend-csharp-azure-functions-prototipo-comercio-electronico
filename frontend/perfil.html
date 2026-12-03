@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Perfil del usuario</title>
+<style>body{font-family:Arial,sans-serif;max-width:500px;margin:20px auto;padding:20px}label{display:block;margin-top:10px;font-weight:bold}input{width:100%;padding:8px;margin-top:4px;box-sizing:border-box}button{margin-top:15px;padding:10px 20px;cursor:pointer;margin-right:5px}#fotoPreview{max-width:150px;margin-top:10px}#msg{margin-top:10px;color:red}</style>
+</head>
+<body>
+<h2>Perfil del usuario</h2>
+<label>Email *</label><input type="email" id="email">
+<label>Contraseña *</label><input type="password" id="password" placeholder="Dejar vacío para no cambiar">
+<label>Nombre *</label><input type="text" id="nombre">
+<label>Apellido paterno *</label><input type="text" id="apellido_paterno">
+<label>Apellido materno</label><input type="text" id="apellido_materno">
+<label>Fecha de nacimiento *</label><input type="date" id="fecha_nacimiento">
+<label>Teléfono</label><input type="tel" id="telefono">
+<label>Genero</label>
+<input type="radio" name="genero" value="M" id="gM"> <label style="display:inline" for="gM">Masculino</label>
+<input type="radio" name="genero" value="F" id="gF"> <label style="display:inline" for="gF">Femenino</label>
+<label>Foto</label><input type="file" id="foto" accept="image/*">
+<img id="fotoPreview" src="">
+<div><button id="btnGuardar">Guardar cambios</button><button id="btnQuitarFoto">Quitar foto</button><a href="ServerWeb?path=menu.html">Regresar</a></div>
+<div id="msg"></div>
+<script>
+const BASE = "https://t8ap2021630081.azurewebsites.net/api";
+const id_usuario = sessionStorage.getItem("id_usuario");
+const token = sessionStorage.getItem("token");
+if (!id_usuario || !token) { window.location.href = "ServerWeb?path=index.html"; }
+let fotoActual = null, quitarFoto = false;
+async function cargarPerfil() {
+    try {
+        const res = await fetch(`${BASE}/consulta_usuario?id_usuario=${id_usuario}&token=${token}`);
+        const data = await res.json();
+        if (!res.ok) { alert(data.mensaje); window.location.href = "ServerWeb?path=index.html"; return; }
+        document.getElementById("email").value = data.email || "";
+        document.getElementById("nombre").value = data.nombre || "";
+        document.getElementById("apellido_paterno").value = data.apellido_paterno || "";
+        document.getElementById("apellido_materno").value = data.apellido_materno || "";
+        if (data.fecha_nacimiento) document.getElementById("fecha_nacimiento").value = new Date(data.fecha_nacimiento).toISOString().split("T")[0];
+        document.getElementById("telefono").value = data.telefono || "";
+        if (data.genero === "M") document.getElementById("gM").checked = true;
+        if (data.genero === "F") document.getElementById("gF").checked = true;
+        if (data.foto) { fotoActual = data.foto; document.getElementById("fotoPreview").src = "data:image/png;base64," + data.foto; }
+    } catch (e) { alert("Error al cargar perfil"); window.location.href = "ServerWeb?path=index.html"; }
+}
+document.getElementById("btnGuardar").addEventListener("click", async () => {
+    const msg = document.getElementById("msg"); msg.textContent = "";
+    const email = document.getElementById("email").value.trim();
+    const password = document.getElementById("password").value;
+    const nombre = document.getElementById("nombre").value.trim();
+    const apellido_paterno = document.getElementById("apellido_paterno").value.trim();
+    const apellido_materno = document.getElementById("apellido_materno").value.trim() || null;
+    const fecha_nacimiento = document.getElementById("fecha_nacimiento").value;
+    const telefono = document.getElementById("telefono").value.trim();
+    const generoEl = document.querySelector('input[name="genero"]:checked');
+    const genero = generoEl ? generoEl.value : null;
+    const fotoInput = document.getElementById("foto");
+    if (!email || !nombre || !apellido_paterno || !fecha_nacimiento) { msg.textContent = "Completa los campos obligatorios (*)"; return; }
+    let foto = fotoActual;
+    if (quitarFoto) foto = null;
+    if (fotoInput.files && fotoInput.files[0]) {
+        const reader = new FileReader();
+        reader.onload = async (e) => {
+            await enviarModificacion({email,password,nombre,apellido_paterno,apellido_materno,fecha_nacimiento: fecha_nacimiento + "T00:00:00.000",telefono: telefono ? parseInt(telefono) : null, genero, foto: e.target.result.split(",")[1]});
+        };
+        reader.readAsDataURL(fotoInput.files[0]);
+        return;
+    }
+    await enviarModificacion({email,password,nombre,apellido_paterno,apellido_materno,fecha_nacimiento: fecha_nacimiento + "T00:00:00.000",telefono: telefono ? parseInt(telefono) : null, genero, foto});
+});
+async function enviarModificacion(body) {
+    const msg = document.getElementById("msg");
+    try {
+        const res = await fetch(`${BASE}/modifica_usuario?id_usuario=${id_usuario}&token=${token}`, {method: "PUT", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
+        const data = await res.json();
+        if (res.ok) { alert(data.mensaje); cargarPerfil(); } else { msg.textContent = data.mensaje || "Error"; }
+    } catch (e) { msg.textContent = "Error de red"; }
+}
+document.getElementById("btnQuitarFoto").addEventListener("click", () => {
+    quitarFoto = true; fotoActual = null; document.getElementById("fotoPreview").src = ""; document.getElementById("foto").value = "";
+});
+cargarPerfil();
+</script>
+</body>
+</html>
+

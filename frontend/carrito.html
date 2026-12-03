@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Comercio Electrónico</title>
+<style>
+body{font-family:Arial,sans-serif;max-width:600px;margin:20px auto;padding:20px}
+label{font-weight:bold}
+input{padding:8px;margin-right:5px}
+button{padding:10px 15px;cursor:pointer;margin:5px 0;font-size:14px}
+.item{border:1px solid #ccc;padding:10px;margin:10px 0;border-radius:4px;background:#f9f9f9}
+.item img{max-width:60px;max-height:60px;margin-right:10px;vertical-align:middle}
+.cantidad-input{width:60px;display:inline-block}
+#msg{color:red;margin-top:10px;font-weight:bold}
+#total{font-size:1.2em;font-weight:bold;margin-top:15px;text-align:right;color:#0066cc}
+.btn-primary{background:#0066cc;color:white;border:none}
+.btn-danger{background:#cc0000;color:white;border:none}
+.btn-secondary{background:#666;color:white;border:none}
+</style>
+</head>
+<body>
+
+<!-- PANTALLA 1: COMPRA DE ARTÍCULOS (RF-FE-2.1 y RF-FE-2.2) -->
+<div id="pantalla-compra">
+    <h2>Compra de artículos</h2>
+    <label>Buscar artículo:</label>
+    <input type="text" id="clave" placeholder="Ej. Leche, Queso">
+    <button id="btnBuscar" class="btn-primary">Buscar</button>
+    
+    <div id="resultados" style="margin-top:20px"></div>
+    
+    <!-- Botón para ir al carrito (RF-FE-2.3) -->
+    <div style="margin-top:30px; text-align:center; border-top:1px solid #ccc; padding-top:20px">
+        <button id="btnIrCarrito" class="btn-primary" style="width:100%; font-size:16px">Carrito de compra</button>
+    </div>
+</div>
+
+<!-- PANTALLA 2: ARTÍCULOS EN EL CARRITO (RF-FE-2.3, RF-FE-2.4, RF-FE-2.5) -->
+<div id="pantalla-carrito" style="display:none">
+    <h2>Artículos en el carrito</h2>
+    <div id="miCarrito"></div>
+    <div id="total"></div>
+    
+    <div style="margin-top:20px; display:flex; gap:10px">
+        <button id="btnVaciar" class="btn-danger" style="flex:1">Eliminar carrito</button>
+        <button id="btnSeguir" class="btn-secondary" style="flex:1">Seguir comprando</button>
+    </div>
+    <div id="msg"></div>
+</div>
+
+<script>
+const BASE = "https://t8ap2021630081.azurewebsites.net/api";
+const id_usuario = sessionStorage.getItem("id_usuario");
+const token = sessionStorage.getItem("token");
+if (!id_usuario || !token) { window.location.href = "ServerWeb?path=index.html"; }
+
+// Referencias a las "pantallas"
+const pantallaCompra = document.getElementById("pantalla-compra");
+const pantallaCarrito = document.getElementById("pantalla-carrito");
+
+// Botones de navegación
+document.getElementById("btnBuscar").addEventListener("click", buscarArticulos);
+document.getElementById("btnIrCarrito").addEventListener("click", () => {
+    pantallaCompra.style.display = "none";
+    pantallaCarrito.style.display = "block";
+    cargarCarrito();
+});
+document.getElementById("btnSeguir").addEventListener("click", () => {
+    pantallaCarrito.style.display = "none";
+    pantallaCompra.style.display = "block";
+    document.getElementById("clave").value = ""; // Limpiar búsqueda
+    document.getElementById("resultados").innerHTML = ""; // Limpiar resultados
+});
+document.getElementById("btnVaciar").addEventListener("click", vaciarCarrito);
+
+// --- FUNCIONES DE LÓGICA ---
+
+async function buscarArticulos() {
+    const clave = document.getElementById("clave").value.trim();
+    const div = document.getElementById("resultados");
+    if (!clave) { div.innerHTML = "<p style='color:red'>Ingresa una palabra clave</p>"; return; }
+    div.innerHTML = "Buscando...";
+    try {
+        const res = await fetch(`${BASE}/consulta_articulos?clave=${encodeURIComponent(clave)}&id_usuario=${id_usuario}&token=${token}`);
+        const data = await res.json();
+        if (!res.ok) { div.innerHTML = `<p style="color:red">${data.mensaje}</p>`; return; }
+        if (data.length === 0) { div.innerHTML = "<p>No se encontraron artículos.</p>"; return; }
+        
+        div.innerHTML = data.map((a, idx) => {
+            let imgHtml = a.fotografia ? `<img src="data:image/png;base64,${a.fotografia}">` : '';
+            return `<div class="item">
+                ${imgHtml}
+                <strong>${a.nombre}</strong> - $${a.precio.toFixed(2)} (Stock: ${a.cantidad})<br>
+                <small>${a.descripcion || ''}</small><br>
+                <label style="display:inline">Cantidad:</label>
+                <input type="number" id="cant_${idx}" class="cantidad-input" value="1" min="1" max="${a.cantidad}">
+                <button onclick="agregarAlCarrito(${a.id_articulo}, ${idx}, ${a.cantidad})" class="btn-primary">Comprar</button>
+            </div>`;
+        }).join('');
+    } catch (e) { div.innerHTML = "Error de red"; }
+}
+
+async function agregarAlCarrito(id_articulo, idx, maxStock) {
+    const msg = document.getElementById("msg");
+    const inputCant = document.getElementById(`cant_${idx}`);
+    const cantidad = parseInt(inputCant.value);
+    if (isNaN(cantidad) || cantidad < 1) { alert("Cantidad inválida"); return; }
+    if (cantidad > maxStock) { alert("No hay suficiente stock"); return; }
+    
+    try {
+        const res = await fetch(`${BASE}/compra_articulo`, {
+            method: "PUT",
+            headers: {"Content-Type": "application/json"},
+            body: JSON.stringify({id_articulo, cantidad, id_usuario: parseInt(id_usuario), token})
+        });
+        const data = await res.json();
+        if (res.ok) {
+            alert("Agregado al carrito");
+            // Opcional: ir al carrito automáticamente o quedarse
+        } else {
+            alert(data.mensaje);
+        }
+    } catch (e) { alert("Error de red"); }
+}
+
+async function cargarCarrito() {
+    const div = document.getElementById("miCarrito");
+    const totalDiv = document.getElementById("total");
+    div.innerHTML = "Cargando...";
+    totalDiv.innerHTML = "";
+    try {
+        const res = await fetch(`${BASE}/consulta_carrito?id_usuario=${id_usuario}&token=${token}`);
+        const data = await res.json();
+        if (!res.ok) { div.innerHTML = `<p style="color:red">${data.mensaje}</p>`; return; }
+        if (data.length === 0) { div.innerHTML = "<p>El carrito está vacío.</p>"; totalDiv.innerHTML = "Total: $0.00"; return; }
+        
+        let total = 0;
+        div.innerHTML = data.map(item => {
+            const costo = item.precio * item.cantidad;
+            total += costo;
+            let imgHtml = item.fotografia ? `<img src="data:image/png;base64,${item.fotografia}">` : '';
+            return `<div class="item">
+                ${imgHtml}
+                <strong>${item.nombre}</strong><br>
+                Precio: $${item.precio.toFixed(2)} | Cantidad: ${item.cantidad} | Costo: $${costo.toFixed(2)}
+                <br><button onclick="eliminarDelCarrito(${item.id_articulo})" class="btn-danger">Eliminar artículo</button>
+            </div>`;
+        }).join('');
+        totalDiv.innerHTML = `Total de la compra: $${total.toFixed(2)}`;
+    } catch (e) { div.innerHTML = "Error de red"; }
+}
+
+async function eliminarDelCarrito(id_articulo) {
+    if(!confirm("¿Eliminar este artículo?")) return;
+    try {
+        const res = await fetch(`${BASE}/elimina_articulo_carrito_compra?id_usuario=${id_usuario}&id_articulo=${id_articulo}&token=${token}`, {method: "DELETE"});
+        const data = await res.json();
+        if (res.ok) { cargarCarrito(); } else { alert(data.mensaje); }
+    } catch (e) { alert("Error de red"); }
+}
+
+async function vaciarCarrito() {
+    if (!confirm("¿Eliminar TODO el carrito?")) return;
+    try {
+        const res = await fetch(`${BASE}/elimina_carrito_compra?id_usuario=${id_usuario}&token=${token}`, {method: "DELETE"});
+        const data = await res.json();
+        if (res.ok) { cargarCarrito(); } else { alert(data.mensaje); }
+    } catch (e) { alert("Error de red"); }
+}
+</script>
+</body>
+</html>
+

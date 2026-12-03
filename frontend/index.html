@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Acceso al sistema</title>
+<style>body{font-family:Arial,sans-serif;max-width:400px;margin:40px auto;padding:20px}label{display:block;margin-top:10px;font-weight:bold}input{width:100%;padding:8px;margin-top:4px;box-sizing:border-box}button{margin-top:15px;padding:10px 20px;cursor:pointer}a{display:block;margin-top:10px}#msg{color:red;margin-top:10px}</style>
+</head>
+<body>
+<h2>Acceso al sistema</h2>
+<label>Email</label><input type="email" id="email">
+<label>Password</label><input type="password" id="password">
+<button id="btnLogin">Aceptar</button>
+<a href="ServerWeb?path=registro.html">Registro de usuario</a>
+<div id="msg"></div>
+<script>
+const BASE = "https://t8ap2021630081.azurewebsites.net/api";
+document.getElementById("btnLogin").addEventListener("click", async () => {
+    const email = document.getElementById("email").value.trim();
+    const password = document.getElementById("password").value.trim();
+    const msg = document.getElementById("msg");
+    msg.textContent = "";
+    if (!email || !password) { msg.textContent = "Completa todos los campos"; return; }
+    try {
+        const res = await fetch(`${BASE}/login?email=${encodeURIComponent(email)}&password=${encodeURIComponent(password)}`);
+        const data = await res.json();
+        if (res.ok && data.id_usuario) {
+            sessionStorage.setItem("id_usuario", data.id_usuario);
+            sessionStorage.setItem("token", data.token);
+            window.location.href = "ServerWeb?path=menu.html";
+        } else { msg.textContent = data.mensaje || "Error de acceso"; }
+    } catch (e) { msg.textContent = "Error de red"; }
+});
+</script>
+</body>
+</html>
+
